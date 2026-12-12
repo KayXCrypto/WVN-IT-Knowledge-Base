@@ -10,3 +10,24 @@ body { min-height:100vh; }
 .shell > main > .panel, .shell > main > .cols, .shell > main > .stats, .shell > main > .welcome, .shell > main > .toolbar, .shell > main > .chat { width:100%; min-width:0; }
 @media (max-width:900px) { .shell > main { padding:0 16px 20px; } }
 @media (max-width:650px) { .shell > main { width:calc(100% - 58px); padding:0 10px 16px; } }
+
+/* SOP preview and analysis presentation */
+.sop-actions { display:flex; gap:6px; align-items:center; }
+.preview-backdrop { position:fixed; inset:0; z-index:1000; background:rgba(8,25,35,.68); display:grid; place-items:center; padding:20px; }
+.preview-modal { background:#fff; width:min(1100px,96vw); height:min(850px,92vh); border-radius:12px; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 18px 70px rgba(0,0,0,.3); }
+.preview-head { min-height:64px; display:flex; justify-content:space-between; align-items:center; padding:12px 18px; border-bottom:1px solid #e5ecef; gap:15px; }
+.preview-head b,.preview-head small { display:block; }
+.preview-head small { color:#82929a; margin-top:4px; }
+.pdf-preview { border:0; width:100%; flex:1; min-height:0; }
+.text-preview { overflow:auto; padding:20px 28px; text-align:left; }
+.text-preview article { max-width:950px; margin:0 auto 24px; border-bottom:1px solid #edf1f3; padding-bottom:18px; }
+.text-preview h4 { color:#087f9d; }
+.text-preview pre,.analysis-details pre { white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.65 'DM Sans',sans-serif; color:#435762; }
+.analysis-details { margin-top:7px; }
+.analysis-details summary { color:#087f9d; cursor:pointer; font-size:10px; }
+.analysis-details pre { max-width:500px; max-height:260px; overflow:auto; background:#f6fafb; padding:10px; border-radius:6px; }
+@media(max-width:650px) {
+ .preview-backdrop { padding:5px; }
+ .preview-modal { width:99vw; height:95vh; }
+ .sop-actions { flex-wrap:wrap; }
+}
