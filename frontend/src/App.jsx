@@ -47,7 +47,7 @@ function Repository({docs,meta,refresh,notice}){
  async function openPreview(d){
   const ext=(d.filename||'').toLowerCase().split('.').pop();
   PB(true);
-  V({title:d.title,filename:d.filename,pages:[],loading:true});
+  V({id:d.id,title:d.title,filename:d.filename,pages:[],loading:true});
   if(previewUrl)URL.revokeObjectURL(previewUrl);
   PU('');
   try{
@@ -56,13 +56,13 @@ function Repository({docs,meta,refresh,notice}){
     const pdfBlob=new Blob([response.data],{type:'application/pdf'});
     const pdfUrl=URL.createObjectURL(pdfBlob);
     PU(pdfUrl);
-    V({title:d.title,filename:d.filename});
+    V({id:d.id,title:d.title,filename:d.filename});
    }else{
     const response=await api.get('/documents/'+d.id+'/preview');
-    V({...response.data,title:d.title,filename:d.filename});
+    V({...response.data,id:d.id,title:d.title,filename:d.filename});
    }
   }catch(e){
-   V({title:d.title,filename:d.filename,error:e.response?.data?.detail||e.message||'Cannot load document preview'});
+   V({id:d.id,title:d.title,filename:d.filename,error:e.response?.data?.detail||e.message||'Cannot load document preview'});
   }finally{PB(false)}
  }
  function closePreview(){if(previewUrl)URL.revokeObjectURL(previewUrl);PU('');V(null)}
