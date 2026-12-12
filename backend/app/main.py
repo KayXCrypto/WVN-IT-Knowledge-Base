@@ -38,7 +38,7 @@ def meta(db:Session=Depends(get_db),u=Depends(user_from_token)):
       insert into departments(code,name) values
       ('IT-INF','IT Infrastructure'),('IT-NET','IT Network'),
       ('IT-SEC','IT Security'),('IT-APP','IT Application'),
-      ('IT-SUP','IT Support'),('IT-PRO','IT Production'),
+      ('IT-SUP','IT Support'),('IT-PRO','Production IT'),
       ('IT-MES','MES / System')
       on conflict(code) do nothing
     """))
