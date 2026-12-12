@@ -46,11 +46,8 @@ def ppt_to_pdf(input_ppt_path: str, output_pdf_folder: str | None = None) -> str
         pythoncom.CoInitialize()
         initialized_com = True
         powerpoint = win32com.client.DispatchEx("PowerPoint.Application")
-        powerpoint.Visible = 0
         powerpoint.DisplayAlerts = 0
-        presentation = powerpoint.Presentations.Open(
-            str(source), True, False, False
-        )
+        presentation = powerpoint.Presentations.Open(str(source))
         # 32 is PowerPoint's ppSaveAsPDF format value, matching the supplied script.
         presentation.SaveAs(str(temporary_pdf), 32)
         if not temporary_pdf.is_file() or temporary_pdf.stat().st_size == 0:

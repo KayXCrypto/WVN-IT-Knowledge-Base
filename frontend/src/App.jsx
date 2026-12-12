@@ -41,39 +41,41 @@ return <div className="shell"><aside><div className="logo">WVN <b>IT</b><small>K
 function Repository({docs,meta,refresh,notice}){
  let[open,O]=useState(false),[file,F]=useState(null),[title,T]=useState(''),[dep,D]=useState(''),[typ,Y]=useState(''),[code,C]=useState(''),[desc,X]=useState(''),[search,Q]=useState('');
  let[preview,V]=useState(null),[previewUrl,PU]=useState(''),[previewBusy,PB]=useState(false),[analyzing,AN]=useState('');
- async function upload(e){e.preventDefault();if(!file)return;let f=new FormData();f.append('file',file);f.append('title',title);f.append('department_id',dep);f.append('knowledge_type_id',typ);f.append('document_code',code);f.append('description',desc);try{await api.post('/documents/upload',f);O(false);F(null);notice('SOP uploaded');refresh()}catch(e){notice(e.response?.data?.detail||'Upload failed')}}
+ async function upload(e){e.preventDefault();if(!file)return;let f=new FormData();f.append('file',file);f.append('title',title);f.append('department_id',dep);f.append('knowledge_type_id',typ);f.append('document_code',code);f.append('description',desc);try{let r=await api.post('/documents/upload',f);O(false);F(null);T('');C('');X('');notice(r.data.conversion?.status==='failed'?'SOP uploaded, but PowerPoint to PDF conversion failed: '+r.data.conversion.message:r.data.conversion?.status==='converted'?'SOP uploaded and PDF preview created successfully':'SOP uploaded successfully');refresh()}catch(e){notice(e.response?.data?.detail||'Upload failed')}}
  async function process(id){try{let r=await api.post('/documents/'+id+'/process');notice('Extracted '+r.data.chunks+' chunks. Knowledge record pending review.');refresh()}catch(e){notice(e.response?.data?.detail||'Processing failed')}}
  async function analyze(id){AN(id);try{let r=await api.post('/documents/'+id+'/analyze');notice('SOP analysis completed. Review the structured knowledge record.');refresh();}catch(e){notice(e.response?.data?.detail||'SOP analysis failed')}finally{AN('')}}
  async function openPreview(d){
   const ext=(d.filename||'').toLowerCase().split('.').pop();
-  const useDocumentRenderer=['pdf','ppt','pptx','docx','xlsx'].includes(ext);
-  // Open a tab immediately, then load authenticated PDF bytes after Office conversion.
-  const previewTab=useDocumentRenderer?window.open('about:blank','_blank'):null;
   PB(true);
-  if(!useDocumentRenderer)V({title:d.title,filename:d.filename,pages:[]});
+  V({id:d.id,title:d.title,filename:d.filename,pages:[],loading:true});
+  if(previewUrl)URL.revokeObjectURL(previewUrl);
   PU('');
   try{
-   if(useDocumentRenderer){
-    if(!previewTab)throw new Error('The browser blocked the preview tab. Allow pop-ups for this site and try again.');
+   if(['pdf','ppt','pptx'].includes(ext)){
     const response=await api.get('/documents/'+d.id+'/render',{responseType:'blob'});
     const pdfBlob=new Blob([response.data],{type:'application/pdf'});
     const pdfUrl=URL.createObjectURL(pdfBlob);
-    previewTab.location.replace(pdfUrl);
+    PU(pdfUrl);
+    V({id:d.id,title:d.title,filename:d.filename});
    }else{
     const response=await api.get('/documents/'+d.id+'/preview');
-    V(response.data);
+    V({...response.data,id:d.id,title:d.title,filename:d.filename});
    }
   }catch(e){
-   if(previewTab&&!previewTab.closed)previewTab.close();
-   if(!useDocumentRenderer)V({error:e.response?.data?.detail||e.message||'Cannot load document preview'});
-   else notice(e.response?.data?.detail||e.message||'Cannot render document');
+   V({id:d.id,title:d.title,filename:d.filename,error:e.response?.data?.detail||e.message||'Cannot load document preview'});
   }finally{PB(false)}
  }
  function closePreview(){if(previewUrl)URL.revokeObjectURL(previewUrl);PU('');V(null)}
+ async function removeSop(d){
+  const ok=window.confirm('Delete SOP "'+d.title+'" and its converted PDF and related knowledge data? This action cannot be undone.');
+  if(!ok)return;
+  try{await api.delete('/documents/'+d.id);if(preview?.id===d.id)closePreview();notice('SOP deleted successfully');refresh()}
+  catch(e){notice(e.response?.data?.detail||'Cannot delete SOP')}
+ }
  let list=docs.filter(d=>(d.title+d.filename+(d.department||'')).toLowerCase().includes(search.toLowerCase()));
  return <><div className="toolbar"><div className="search"><Search/><input placeholder="Search SOP documents..." value={search} onChange={e=>Q(e.target.value)}/></div><button className="primary" onClick={()=>O(!open)}><Upload size={16}/> Upload SOP</button></div>
  {open&&<section className="panel"><h3>Upload new SOP</h3><form className="upload" onSubmit={upload}><label>Document title<input required value={title} onChange={e=>T(e.target.value)}/></label><div className="twocol"><label>Department<select required value={dep} onChange={e=>D(e.target.value)}><option value="">Select</option>{meta.departments.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>Knowledge type<select required value={typ} onChange={e=>Y(e.target.value)}><option value="">Select</option>{meta.knowledge_types.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label></div><div className="twocol"><label>Document code<input value={code} onChange={e=>C(e.target.value)}/></label><label>Description<input value={desc} onChange={e=>X(e.target.value)}/></label></div><label className="filepick"><Upload/>{file?.name||'Choose PDF, DOCX, XLSX, PPT, PPTX or TXT'}<input type="file" accept=".pdf,.docx,.xlsx,.ppt,.pptx,.txt" onChange={e=>F(e.target.files[0])} required/></label><button className="primary">Upload document</button></form></section>}
- <section className="panel"><h3>SOP Library · {list.length} documents</h3><div className="tablewrap"><table><thead><tr><th>Document</th><th>Department</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead><tbody>{list.map(d=><tr key={d.id}><td><b>{d.title}</b><small>{d.filename}</small></td><td>{d.department||'—'}</td><td>{d.knowledge_type||'—'}</td><td><Badge v={d.status}/></td><td className="sop-actions"><button className="small" onClick={()=>openPreview(d)}>View SOP</button><button className="small" disabled={!['processed','approved'].includes(d.status)} onClick={()=>analyze(d.id)}>{analyzing===d.id?'Analyzing…':'Analyze SOP'}</button><button className="small" disabled={['processed','approved'].includes(d.status)} onClick={()=>process(d.id)}>Extract text</button></td></tr>)}</tbody></table>{!list.length&&<Empty>No SOP uploaded</Empty>}</div></section>
- {preview&&<div className="preview-backdrop" onClick={closePreview}><section className="preview-modal" onClick={e=>e.stopPropagation()}><header className="preview-head"><div><b>{preview.title||'SOP Preview'}</b><small>{preview.filename||''}</small></div><button className="small" onClick={closePreview}>Close ×</button></header>{previewBusy?<div className="empty">Loading document…</div>:preview.error?<div className="notice">{preview.error}</div>:previewUrl?<iframe className="pdf-preview" title="SOP PDF preview" src={previewUrl}/>:<div className="text-preview">{(preview.pages||[]).map((p,i)=><article key={i}><h4>{p.title||('Page '+(p.page||i+1))}</h4><pre>{p.text}</pre></article>)}</div>}</section></div>}
+ <section className="panel"><h3>SOP Library · {list.length} documents</h3><div className="tablewrap"><table><thead><tr><th>Document</th><th>Department</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead><tbody>{list.map(d=><tr key={d.id}><td><b>{d.title}</b><small>{d.filename}</small></td><td>{d.department||'—'}</td><td>{d.knowledge_type||'—'}</td><td><Badge v={d.status}/></td><td className="sop-actions"><button className="small" onClick={()=>openPreview(d)}>View SOP</button><button className="small" disabled={!['processed','approved'].includes(d.status)} onClick={()=>analyze(d.id)}>{analyzing===d.id?'Analyzing…':'Analyze SOP'}</button><button className="small" disabled={['processed','approved'].includes(d.status)} onClick={()=>process(d.id)}>Extract text</button><button className="small danger" onClick={()=>removeSop(d)}>Delete</button></td></tr>)}</tbody></table>{!list.length&&<Empty>No SOP uploaded</Empty>}</div></section>
+ {preview&&<div className="preview-backdrop" onClick={closePreview}><section className="preview-modal" onClick={e=>e.stopPropagation()}><header className="preview-head"><div><b>{preview.title||'SOP Preview'}</b><small>{preview.filename||''}</small></div><button className="small" onClick={closePreview}>Close ×</button></header>{previewBusy||preview.loading?<div className="empty">Loading document preview…</div>:preview.error?<div className="notice">{preview.error}</div>:previewUrl?<iframe className="pdf-preview" title="SOP PDF preview" src={previewUrl}/>:<div className="text-preview">{(preview.pages||[]).map((p,i)=><article key={i}><h4>{p.title||('Page '+(p.page||i+1))}</h4><pre>{p.text}</pre></article>)}</div>}</section></div>}
  </>}
 function Chat({msgs,setMsgs,q,setQ,sid,setSid,busy,setBusy}){async function send(e){e.preventDefault();if(!q.trim()||busy)return;let question=q;setQ('');setMsgs(m=>[...m,{role:'user',content:question}]);setBusy(true);try{let r=await api.post('/chat',{question,session_id:sid});setSid(r.data.session_id);setMsgs(m=>[...m,{role:'assistant',content:r.data.answer,sources:r.data.sources,message_id:r.data.message_id}])}catch(e){setMsgs(m=>[...m,{role:'assistant',content:e.response?.data?.detail||'Columbus request failed'}])}finally{setBusy(false)}}return <div className="chat"><div className="chathead"><Bot/><div><b>WVN IT Knowledge Assistant</b><small>Grounded in approved SOP documents</small></div><span>● Ready</span></div><div className="messages">{!msgs.length&&<div className="intro"><Bot size={40}/><h2>How can I help you today?</h2><p>Ask about IT procedures, infrastructure or troubleshooting.</p>{['How do I troubleshoot a network issue?','What is the server maintenance procedure?','How do I report a security incident?'].map(x=><button onClick={()=>setQ(x)}>{x} ↗</button>)}</div>}{msgs.map(m=><div className={'msg '+m.role}><b>{m.role==='assistant'?'WVN AI':'You'}</b><ReactMarkdown>{m.content}</ReactMarkdown>{m.sources?.map(s=><div className="source"><FileText size={14}/>{s.filename} · {s.department} · v{s.version} · p.{s.page||'—'}</div>)}{m.message_id&&<div className="feedback"><button onClick={()=>api.post('/feedback',{message_id:m.message_id,rating:1})}><ThumbsUp size={14}/></button><button onClick={()=>api.post('/feedback',{message_id:m.message_id,rating:-1})}><ThumbsDown size={14}/></button></div>}</div>)}{busy&&<p className="muted">Searching SOPs and contacting Columbus...</p>}</div><form className="ask" onSubmit={send}><textarea value={q} onChange={e=>setQ(e.target.value)} placeholder="Ask a question about WVN IT knowledge..." onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(e)}}}/><button className="primary" disabled={busy||!q.trim()}><Send/></button></form><small className="disclaimer">AI responses are based on approved SOP content. Follow official WVN procedures.</small></div>}

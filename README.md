@@ -60,8 +60,13 @@ The dashboard now returns an explicit HTTP 503 detail when its PostgreSQL aggreg
 ## Browser SOP preview
 
 - PDF files open directly in the browser.
-- PPT and PPTX files are converted to PDF with the Windows Microsoft PowerPoint desktop application through `win32com.client` in `backend/app/convertppttopdf.py`.
+- PPT and PPTX files are converted to PDF immediately after upload with the Windows Microsoft PowerPoint desktop application through `win32com.client` in `backend/app/convertppttopdf.py`.
 - The backend must run on Windows with Microsoft PowerPoint installed and activated. Install backend dependencies with `python -m pip install -r requirements.txt` from the `backend` folder; `pywin32` is installed on Windows.
 - Converted PDFs are cached in each document's `.previews` folder and regenerated when the source PowerPoint file is newer.
-- The View SOP action opens the converted PDF in a new browser tab. DOCX/XLSX remain available for text extraction and Columbus analysis, but are not rendered to PDF.
+- The View SOP action displays the PDF inside an in-page modal popup; it does not open a new browser tab. DOCX/XLSX remain available for text extraction and Columbus analysis, but are not rendered to PDF.
 - PowerPoint automation runs under the Windows account used by the backend service. For a Windows service/IIS deployment, configure that account with a working desktop Office installation and test COM automation in that account before production use.
+
+
+## SOP deletion
+
+- Use the **Delete** action in the SOP Repository and confirm the prompt. The API deletes the SOP database row and cascaded sections, chunks and knowledge records, then removes that document's storage folder, including its original file and converted PDF preview.
