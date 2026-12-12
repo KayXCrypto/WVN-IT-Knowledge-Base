@@ -1,4 +1,4 @@
-import uuid,json,subprocess
+import uuid,json
 from pathlib import Path
 from fastapi import FastAPI,Depends,HTTPException,UploadFile,File,Form
 from fastapi.responses import FileResponse
@@ -116,35 +116,44 @@ def document_preview(did:str,db:Session=Depends(get_db),u=Depends(user_from_toke
 
 @app.get("/api/documents/{did}/render")
 def render_document(did:str,db:Session=Depends(get_db),u=Depends(user_from_token)):
-    """Render Office SOP files to PDF so View SOP preserves their original layout."""
+    """Return a PDF preview. PPTX files are converted in-process with Aspose.Slides."""
     doc=db.execute(text("select filename,stored_path,mime_type from sop_documents where id=:id"),{"id":did}).mappings().first()
     if not doc: raise HTTPException(404,"Document not found")
     path=Path(doc["stored_path"]).resolve()
     root=Path(settings.storage_dir).resolve()
-    if root not in path.parents or not path.is_file(): raise HTTPException(404,"Stored document file not found")
+    try:
+        path.relative_to(root)
+    except ValueError:
+        raise HTTPException(404,"Stored document file not found")
+    if not path.is_file(): raise HTTPException(404,"Stored document file not found")
     ext=path.suffix.lower()
     if ext==".pdf":
         return FileResponse(path,media_type="application/pdf",filename=path.name,content_disposition_type="inline")
-    if ext not in {".pptx",".docx",".xlsx"}:
-        raise HTTPException(415,"Visual rendering is supported for PDF, PPTX, DOCX and XLSX files.")
+    if ext!=".pptx":
+        raise HTTPException(415,"PDF and PPTX preview are supported. DOCX/XLSX rendering is not configured.")
     preview_dir=path.parent/".previews"
-    preview_dir.mkdir(exist_ok=True)
+    preview_dir.mkdir(parents=True,exist_ok=True)
     output=preview_dir/(path.stem+".pdf")
-    try:
-        if not output.is_file() or output.stat().st_mtime < path.stat().st_mtime:
-            profile="file:///tmp/wvn_lo_"+uuid.uuid4().hex
-            result=subprocess.run(
-                ["soffice","-env:UserInstallation="+profile,"--headless","--convert-to","pdf","--outdir",str(preview_dir),str(path)],
-                capture_output=True,text=True,timeout=120,check=False
-            )
-            if result.returncode!=0 or not output.is_file() or output.stat().st_mtime < path.stat().st_mtime:
-                detail=(result.stderr or result.stdout or "LibreOffice conversion failed").strip()
-                raise RuntimeError(detail[:1200])
-        return FileResponse(output,media_type="application/pdf",filename=path.stem+".pdf",content_disposition_type="inline")
-    except subprocess.TimeoutExpired:
-        raise HTTPException(504,"Document rendering timed out. Please try again.")
-    except Exception as e:
-        raise HTTPException(422,"Cannot render original document layout: "+str(e))
+    if not output.is_file() or output.stat().st_mtime < path.stat().st_mtime:
+        temporary=preview_dir/(path.stem+"."+uuid.uuid4().hex+".tmp.pdf")
+        try:
+            try:
+                import aspose.slides as slides
+            except ImportError:
+                raise HTTPException(503,"PPTX preview dependency is missing. Install backend requirements.")
+            with slides.Presentation(str(path)) as presentation:
+                presentation.save(str(temporary),slides.export.SaveFormat.PDF)
+            if not temporary.is_file() or temporary.stat().st_size==0:
+                raise RuntimeError("Aspose.Slides returned an empty PDF.")
+            temporary.replace(output)
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(422,"Cannot convert PPTX to PDF: "+str(e)[:500])
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+    return FileResponse(output,media_type="application/pdf",filename=path.stem+".pdf",content_disposition_type="inline")
 
 @app.post("/api/documents/{did}/analyze")
 async def analyze_document(did:str,db:Session=Depends(get_db),u=Depends(user_from_token)):
