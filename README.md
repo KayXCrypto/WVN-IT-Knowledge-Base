@@ -56,3 +56,12 @@ and storage, and add malware scanning/OCR before broad production rollout.
 
 ## Dashboard diagnostics
 The dashboard now returns an explicit HTTP 503 detail when its PostgreSQL aggregate query fails, including a reminder to apply `database/init.sql`. Check backend logs for the PostgreSQL detail. Existing Docker volumes do not rerun `/docker-entrypoint-initdb.d` scripts automatically.
+
+## Browser SOP preview
+
+- PDF files open directly in the browser.
+- PPTX files are converted to PDF in-process with Aspose.Slides for Python; no Microsoft PowerPoint, LibreOffice, ONLYOFFICE or Docker service is required for this conversion.
+- Install dependencies from `backend/requirements.txt` in the backend Python environment.
+- Converted PDFs are cached in each document's `.previews` folder and regenerated when the source PPTX is newer.
+- The preview endpoint supports PDF and PPTX. DOCX/XLSX remain available for text extraction and Columbus analysis, but are not rendered to PDF by this change.
+- Aspose.Slides is a commercial library. Review its licensing/trial restrictions before production use.
