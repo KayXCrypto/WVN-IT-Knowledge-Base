@@ -44,7 +44,32 @@ function Repository({docs,meta,refresh,notice}){
  async function upload(e){e.preventDefault();if(!file)return;let f=new FormData();f.append('file',file);f.append('title',title);f.append('department_id',dep);f.append('knowledge_type_id',typ);f.append('document_code',code);f.append('description',desc);try{await api.post('/documents/upload',f);O(false);F(null);notice('SOP uploaded');refresh()}catch(e){notice(e.response?.data?.detail||'Upload failed')}}
  async function process(id){try{let r=await api.post('/documents/'+id+'/process');notice('Extracted '+r.data.chunks+' chunks. Knowledge record pending review.');refresh()}catch(e){notice(e.response?.data?.detail||'Processing failed')}}
  async function analyze(id){AN(id);try{let r=await api.post('/documents/'+id+'/analyze');notice('SOP analysis completed. Review the structured knowledge record.');refresh();}catch(e){notice(e.response?.data?.detail||'SOP analysis failed')}finally{AN('')}}
- async function openPreview(d){PB(true);V({title:d.title,filename:d.filename,pages:[]});PU('');try{let r=await api.get('/documents/'+d.id+'/preview');V(r.data);if((d.filename||'').toLowerCase().endsWith('.pdf')){let blob=await api.get('/documents/'+d.id+'/file',{responseType:'blob'});PU(URL.createObjectURL(blob.data))}}catch(e){V({error:e.response?.data?.detail||'Cannot load document preview'})}finally{PB(false)}}
+ async function openPreview(d){
+  const isPdf=(d.filename||'').toLowerCase().endsWith('.pdf');
+  // Open a blank tab synchronously to avoid browser popup blockers, then
+  // navigate it to the authenticated PDF blob once the download completes.
+  const pdfTab=isPdf?window.open('about:blank','_blank'):null;
+  PB(true);
+  if(!isPdf)V({title:d.title,filename:d.filename,pages:[]});
+  PU('');
+  try{
+   if(isPdf){
+    if(!pdfTab)throw new Error('The browser blocked the PDF tab. Allow pop-ups for this site and try again.');
+    const response=await api.get('/documents/'+d.id+'/file',{responseType:'blob'});
+    const pdfBlob=new Blob([response.data],{type:'application/pdf'});
+    const pdfUrl=URL.createObjectURL(pdfBlob);
+    pdfTab.location.replace(pdfUrl);
+    pdfTab.document.title=d.title||d.filename||'SOP PDF';
+   }else{
+    const response=await api.get('/documents/'+d.id+'/preview');
+    V(response.data);
+   }
+  }catch(e){
+   if(pdfTab&&!pdfTab.closed)pdfTab.close();
+   if(!isPdf)V({error:e.response?.data?.detail||e.message||'Cannot load document preview'});
+   else notice(e.response?.data?.detail||e.message||'Cannot open PDF');
+  }finally{PB(false)}
+ }
  function closePreview(){if(previewUrl)URL.revokeObjectURL(previewUrl);PU('');V(null)}
  let list=docs.filter(d=>(d.title+d.filename+(d.department||'')).toLowerCase().includes(search.toLowerCase()));
  return <><div className="toolbar"><div className="search"><Search/><input placeholder="Search SOP documents..." value={search} onChange={e=>Q(e.target.value)}/></div><button className="primary" onClick={()=>O(!open)}><Upload size={16}/> Upload SOP</button></div>
