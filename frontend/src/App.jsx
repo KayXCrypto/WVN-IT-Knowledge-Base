@@ -8,7 +8,26 @@ function Table({docs}){return <div className="tablewrap"><table><thead><tr><th>D
 export default function App(){let[user,U]=useState(null),[page,P]=useState('Dashboard'),[meta,M]=useState({departments:[],knowledge_types:[]}),[dash,D]=useState({}),[docs,S]=useState([]),[records,R]=useState([]),[notice,N]=useState(''),[msgs,Msgs]=useState([]),[q,Q]=useState(''),[sid,Sid]=useState(null),[busy,B]=useState(false);
 useEffect(()=>{if(localStorage.getItem('wvn_token'))api.get('/me').then(r=>U(r.data)).catch(()=>localStorage.removeItem('wvn_token'))},[]);
 useEffect(()=>{if(user)refresh()},[user,page]);
-async function refresh(){try{let[a,b,c,d]=await Promise.all([api.get('/meta'),api.get('/dashboard'),api.get('/documents'),api.get('/knowledge')]);M(a.data);D(b.data);S(c.data);R(d.data)}catch(e){N(e.response?.data?.detail||'Load failed')}}
+async function refresh(){
+ const endpoints=[
+  {name:'Metadata',run:()=>api.get('/meta'),set:M},
+  {name:'Dashboard',run:()=>api.get('/dashboard'),set:D},
+  {name:'SOP documents',run:()=>api.get('/documents'),set:S},
+  {name:'Knowledge records',run:()=>api.get('/knowledge'),set:R}
+ ];
+ const results=await Promise.allSettled(endpoints.map(x=>x.run()));
+ const errors=[];
+ results.forEach((result,index)=>{
+  const item=endpoints[index];
+  if(result.status==='fulfilled') item.set(result.value.data);
+  else {
+   const status=result.reason?.response?.status;
+   const detail=result.reason?.response?.data?.detail||result.reason?.message||'Unknown error';
+   errors.push(item.name+': '+(status?'HTTP '+status+' - ':'')+detail);
+  }
+ });
+ N(errors.length?errors.join(' | '):'');
+}
 function logout(){localStorage.removeItem('wvn_token');U(null)}
 if(!user)return <Login done={U}/>;
 return <div className="shell"><aside><div className="logo">WVN <b>IT</b><small>KNOWLEDGE BASE</small></div><p className="muted">WORKSPACE</p>{nav.map(([n,I])=><button className={'nav '+(page===n?'active':'')} onClick={()=>P(n)}><I size={18}/>{n}</button>)}<div className="bottom"><b>{user.username}</b><button className="nav" onClick={logout}><LogOut size={17}/>Sign out</button></div></aside><main><header><div><small>WVN / IT SERVICES</small><h2>{page}</h2></div><span>● Internal system</span></header>{notice&&<div className="notice" onClick={()=>N('')}>{notice} ×</div>}

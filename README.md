@@ -1,6 +1,28 @@
 # WVN IT Knowledge Base
 React/Vite frontend + FastAPI backend + PostgreSQL + LDAP + Columbus adapter.
 
+
+## Local development (Vite + FastAPI)
+Run the API in one terminal from the repository root:
+
+```bash
+cd backend
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Run the frontend in a second terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. Vite proxies `/api/*` to
+`http://127.0.0.1:8000` by default. If FastAPI runs elsewhere, set
+`VITE_API_PROXY_TARGET` before starting Vite (for example,
+`VITE_API_PROXY_TARGET=http://localhost:8000`).
+
 ## Run
 1. Copy `.env.example` to `.env`, change secrets and service settings.
 2. `docker compose up --build`
