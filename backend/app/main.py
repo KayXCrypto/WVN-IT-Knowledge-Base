@@ -33,8 +33,26 @@ def login(x:Login):
 def me(u=Depends(user_from_token)): return u
 @app.get("/api/meta")
 def meta(db:Session=Depends(get_db),u=Depends(user_from_token)):
-    d=db.execute(text("select id,code,name from departments where is_active order by name")).mappings().all()
-    k=db.execute(text("select id,code,name from knowledge_types where is_active order by name")).mappings().all()
+    # Idempotent bootstrap for existing PostgreSQL volumes as well as fresh installs.
+    db.execute(text("""
+      insert into departments(code,name) values
+      ('IT-INF','IT Infrastructure'),('IT-NET','IT Network'),
+      ('IT-SEC','IT Security'),('IT-APP','IT Application'),
+      ('IT-SUP','IT Support'),('IT-PRO','IT Production'),
+      ('IT-MES','MES / System')
+      on conflict(code) do nothing
+    """))
+    db.execute(text("""
+      insert into knowledge_types(code,name) values
+      ('SOP','Standard Operating Procedure'),('WI','Work Instruction'),
+      ('TROUBLESHOOTING','Troubleshooting'),('CONFIGURATION','Configuration'),
+      ('MAINTENANCE','Maintenance'),('SECURITY','Security'),
+      ('FAQ','FAQ'),('PROJECT','Project Document')
+      on conflict(code) do nothing
+    """))
+    db.commit()
+    d=db.execute(text("select id,code,name from departments where is_active is true order by name")).mappings().all()
+    k=db.execute(text("select id,code,name from knowledge_types where is_active is true order by name")).mappings().all()
     return {"departments":[dict(x) for x in d],"knowledge_types":[dict(x) for x in k]}
 @app.get("/api/dashboard")
 def dashboard(db:Session=Depends(get_db),u=Depends(user_from_token)):
