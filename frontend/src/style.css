@@ -31,3 +31,5 @@ body { min-height:100vh; }
  .preview-modal { width:99vw; height:95vh; }
  .sop-actions { flex-wrap:wrap; }
 }
+
+.small.danger{border-color:#f0caca;background:#fff3f2;color:#b83a35}.small.danger:hover{background:#ffe5e2}
