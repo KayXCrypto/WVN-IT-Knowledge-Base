@@ -133,8 +133,9 @@ async def analyze_document(did:str,db:Session=Depends(get_db),u=Depends(user_fro
     except ColumbusError as e: raise HTTPException(502,"Columbus analysis failed: "+str(e))
     cleaned=answer.strip()
     if cleaned.startswith("```"):
-        cleaned=cleaned.split("\\n",1)[-1]
-        if cleaned.endswith("```"): cleaned=cleaned[:-3].strip()
+        cleaned=cleaned[3:]
+        if cleaned.lstrip().lower().startswith("json"): cleaned=cleaned.lstrip()[4:]
+        cleaned=cleaned.removesuffix("```").strip()
     try: data=json.loads(cleaned)
     except Exception: raise HTTPException(502,"Columbus returned invalid JSON. Raw response: "+answer[:1200])
     required={"summary":"","problem":"","symptoms":[],"prerequisites":[],"procedures":[],"resolution":"","risks":[],"missing_information":[]}
