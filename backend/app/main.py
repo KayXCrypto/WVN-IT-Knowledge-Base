@@ -179,7 +179,7 @@ def process(did:str,db:Session=Depends(get_db),u=Depends(user_from_token)):
         raise HTTPException(500,f"Processing failed: {e}")
 @app.get("/api/knowledge")
 def knowledge(db:Session=Depends(get_db),u=Depends(user_from_token)):
-    r=db.execute(text("select r.id,r.record_code,r.title,r.status,r.source_filename,r.source_page,d.name department,k.name knowledge_type from knowledge_records r left join departments d on d.id=r.department_id left join knowledge_types k on k.id=r.knowledge_type_id order by r.created_at desc")).mappings().all()
+    r=db.execute(text("select r.id,r.record_code,r.title,r.status,r.problem,r.symptoms,r.prerequisites,r.procedures,r.resolution,r.extracted_json,r.source_filename,r.source_page,d.name department,k.name knowledge_type from knowledge_records r left join departments d on d.id=r.department_id left join knowledge_types k on k.id=r.knowledge_type_id order by r.created_at desc")).mappings().all()
     return [dict(x) for x in r]
 @app.post("/api/knowledge/{rid}/approve")
 def approve(rid:str,db:Session=Depends(get_db),u=Depends(user_from_token)):
