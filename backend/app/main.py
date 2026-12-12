@@ -1,7 +1,8 @@
-import uuid,json
+import uuid,json,shutil
 from pathlib import Path
 from fastapi import FastAPI,Depends,HTTPException,UploadFile,File,Form
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -93,7 +94,47 @@ async def upload(file:UploadFile=File(...),title:str=Form(...),department_id:int
     db.execute(text("""insert into sop_documents(id,document_code,title,description,department_id,knowledge_type_id,filename,stored_path,mime_type,file_size,owner_username)
     values(:id,:code,:title,:desc,:dept,:kind,:name,:path,:mime,:size,:owner)"""),
     {"id":did,"code":document_code or None,"title":title,"desc":description,"dept":department_id,"kind":knowledge_type_id,"name":name,"path":str(path),"mime":file.content_type,"size":len(data),"owner":u["username"]})
-    db.commit(); return {"id":str(did),"status":"uploaded"}
+    db.commit()
+    conversion={"status":"not_required"}
+    if ext in {".ppt",".pptx"}:
+        preview_dir=folder/".previews"
+        try:
+            converted=await run_in_threadpool(ppt_to_pdf,str(path),str(preview_dir))
+            conversion={"status":"converted","pdf":Path(converted).name}
+        except Exception as e:
+            conversion={"status":"failed","message":str(e)[:500]}
+    return {"id":str(did),"status":"uploaded","conversion":conversion}
+@app.delete("/api/documents/{did}")
+def delete_document(did:str,db:Session=Depends(get_db),u=Depends(user_from_token)):
+    doc=db.execute(
+        text("select stored_path from sop_documents where id=:id"),
+        {"id":did}
+    ).mappings().first()
+    if not doc:
+        raise HTTPException(404,"Document not found")
+
+    path=Path(doc["stored_path"]).resolve()
+    root=Path(settings.storage_dir).resolve()
+    try:
+        path.relative_to(root)
+    except ValueError:
+        raise HTTPException(404,"Stored document path is outside the storage directory")
+
+    # Related SOP sections, chunks and knowledge records use ON DELETE CASCADE.
+    db.execute(text("delete from sop_documents where id=:id"),{"id":did})
+    db.commit()
+
+    # Remove only this document's own storage folder after the database commit.
+    folder=path.parent
+    try:
+        folder.relative_to(root)
+        if folder != root and folder.is_dir():
+            shutil.rmtree(folder)
+    except OSError:
+        # Database deletion has succeeded; orphaned files can be cleaned up later.
+        pass
+    return {"status":"deleted","id":did}
+
 @app.get("/api/documents/{did}/file")
 def document_file(did:str,db:Session=Depends(get_db),u=Depends(user_from_token)):
     doc=db.execute(text("select filename,stored_path,mime_type from sop_documents where id=:id"),{"id":did}).mappings().first()
