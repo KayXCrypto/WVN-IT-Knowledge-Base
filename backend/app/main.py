@@ -1,6 +1,7 @@
 import uuid,json
 from pathlib import Path
 from fastapi import FastAPI,Depends,HTTPException,UploadFile,File,Form
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -57,6 +58,46 @@ async def upload(file:UploadFile=File(...),title:str=Form(...),department_id:int
     values(:id,:code,:title,:desc,:dept,:kind,:name,:path,:mime,:size,:owner)"""),
     {"id":did,"code":document_code or None,"title":title,"desc":description,"dept":department_id,"kind":knowledge_type_id,"name":name,"path":str(path),"mime":file.content_type,"size":len(data),"owner":u["username"]})
     db.commit(); return {"id":str(did),"status":"uploaded"}
+@app.get("/api/documents/{did}/render")
+def render_document(did:str,db:Session=Depends(get_db),u=Depends(user_from_token)):
+    """Return a PDF preview. PPTX files are converted in-process with Aspose.Slides."""
+    doc=db.execute(text("select filename,stored_path,mime_type from sop_documents where id=:id"),{"id":did}).mappings().first()
+    if not doc: raise HTTPException(404,"Document not found")
+    path=Path(doc["stored_path"]).resolve()
+    root=Path(settings.storage_dir).resolve()
+    try:
+        path.relative_to(root)
+    except ValueError:
+        raise HTTPException(404,"Stored document file not found")
+    if not path.is_file(): raise HTTPException(404,"Stored document file not found")
+    ext=path.suffix.lower()
+    if ext==".pdf":
+        return FileResponse(path,media_type="application/pdf",filename=path.name,content_disposition_type="inline")
+    if ext!=".pptx":
+        raise HTTPException(415,"PDF and PPTX preview are supported. DOCX/XLSX rendering is not configured.")
+    preview_dir=path.parent/".previews"
+    preview_dir.mkdir(parents=True,exist_ok=True)
+    output=preview_dir/(path.stem+".pdf")
+    if not output.is_file() or output.stat().st_mtime < path.stat().st_mtime:
+        temporary=preview_dir/(path.stem+"."+uuid.uuid4().hex+".tmp.pdf")
+        try:
+            try:
+                import aspose.slides as slides
+            except ImportError:
+                raise HTTPException(503,"PPTX preview dependency is missing. Install backend requirements.")
+            with slides.Presentation(str(path)) as presentation:
+                presentation.save(str(temporary),slides.export.SaveFormat.PDF)
+            if not temporary.is_file() or temporary.stat().st_size==0:
+                raise RuntimeError("Aspose.Slides returned an empty PDF.")
+            temporary.replace(output)
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(422,"Cannot convert PPTX to PDF: "+str(e)[:500])
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+    return FileResponse(output,media_type="application/pdf",filename=path.stem+".pdf",content_disposition_type="inline")
 @app.post("/api/documents/{did}/process")
 def process(did:str,db:Session=Depends(get_db),u=Depends(user_from_token)):
     doc=db.execute(text("select * from sop_documents where id=:id"),{"id":did}).mappings().first()
