@@ -60,8 +60,8 @@ The dashboard now returns an explicit HTTP 503 detail when its PostgreSQL aggreg
 ## Browser SOP preview
 
 - PDF files open directly in the browser.
-- PPTX files are converted to PDF in-process with Aspose.Slides for Python; no Microsoft PowerPoint, LibreOffice, ONLYOFFICE or Docker service is required for this conversion.
-- Install dependencies from `backend/requirements.txt` in the backend Python environment.
-- Converted PDFs are cached in each document's `.previews` folder and regenerated when the source PPTX is newer.
-- The preview endpoint supports PDF and PPTX. DOCX/XLSX remain available for text extraction and Columbus analysis, but are not rendered to PDF by this change.
-- Aspose.Slides is a commercial library. Review its licensing/trial restrictions before production use.
+- PPT and PPTX files are converted to PDF with the Windows Microsoft PowerPoint desktop application through `win32com.client` in `backend/app/convertppttopdf.py`.
+- The backend must run on Windows with Microsoft PowerPoint installed and activated. Install backend dependencies with `python -m pip install -r requirements.txt` from the `backend` folder; `pywin32` is installed on Windows.
+- Converted PDFs are cached in each document's `.previews` folder and regenerated when the source PowerPoint file is newer.
+- The View SOP action opens the converted PDF in a new browser tab. DOCX/XLSX remain available for text extraction and Columbus analysis, but are not rendered to PDF.
+- PowerPoint automation runs under the Windows account used by the backend service. For a Windows service/IIS deployment, configure that account with a working desktop Office installation and test COM automation in that account before production use.
