@@ -45,29 +45,28 @@ function Repository({docs,meta,refresh,notice}){
  async function process(id){try{let r=await api.post('/documents/'+id+'/process');notice('Extracted '+r.data.chunks+' chunks. Knowledge record pending review.');refresh()}catch(e){notice(e.response?.data?.detail||'Processing failed')}}
  async function analyze(id){AN(id);try{let r=await api.post('/documents/'+id+'/analyze');notice('SOP analysis completed. Review the structured knowledge record.');refresh();}catch(e){notice(e.response?.data?.detail||'SOP analysis failed')}finally{AN('')}}
  async function openPreview(d){
-  const isPdf=(d.filename||'').toLowerCase().endsWith('.pdf');
-  // Open a blank tab synchronously to avoid browser popup blockers, then
-  // navigate it to the authenticated PDF blob once the download completes.
-  const pdfTab=isPdf?window.open('about:blank','_blank'):null;
+  const ext=(d.filename||'').toLowerCase().split('.').pop();
+  const useDocumentRenderer=['pdf','pptx','docx','xlsx'].includes(ext);
+  // Open a tab immediately, then load authenticated PDF bytes after Office conversion.
+  const previewTab=useDocumentRenderer?window.open('about:blank','_blank'):null;
   PB(true);
-  if(!isPdf)V({title:d.title,filename:d.filename,pages:[]});
+  if(!useDocumentRenderer)V({title:d.title,filename:d.filename,pages:[]});
   PU('');
   try{
-   if(isPdf){
-    if(!pdfTab)throw new Error('The browser blocked the PDF tab. Allow pop-ups for this site and try again.');
-    const response=await api.get('/documents/'+d.id+'/file',{responseType:'blob'});
+   if(useDocumentRenderer){
+    if(!previewTab)throw new Error('The browser blocked the preview tab. Allow pop-ups for this site and try again.');
+    const response=await api.get('/documents/'+d.id+'/render',{responseType:'blob'});
     const pdfBlob=new Blob([response.data],{type:'application/pdf'});
     const pdfUrl=URL.createObjectURL(pdfBlob);
-    pdfTab.location.replace(pdfUrl);
-    pdfTab.document.title=d.title||d.filename||'SOP PDF';
+    previewTab.location.replace(pdfUrl);
    }else{
     const response=await api.get('/documents/'+d.id+'/preview');
     V(response.data);
    }
   }catch(e){
-   if(pdfTab&&!pdfTab.closed)pdfTab.close();
-   if(!isPdf)V({error:e.response?.data?.detail||e.message||'Cannot load document preview'});
-   else notice(e.response?.data?.detail||e.message||'Cannot open PDF');
+   if(previewTab&&!previewTab.closed)previewTab.close();
+   if(!useDocumentRenderer)V({error:e.response?.data?.detail||e.message||'Cannot load document preview'});
+   else notice(e.response?.data?.detail||e.message||'Cannot render document');
   }finally{PB(false)}
  }
  function closePreview(){if(previewUrl)URL.revokeObjectURL(previewUrl);PU('');V(null)}

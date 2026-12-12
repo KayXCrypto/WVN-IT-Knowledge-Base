@@ -1,4 +1,4 @@
-import uuid,json
+import uuid,json,subprocess
 from pathlib import Path
 from fastapi import FastAPI,Depends,HTTPException,UploadFile,File,Form
 from fastapi.responses import FileResponse
@@ -113,6 +113,38 @@ def document_preview(did:str,db:Session=Depends(get_db),u=Depends(user_from_toke
     try: pages=extract(str(path))
     except Exception as e: raise HTTPException(422,"Cannot preview document: "+str(e))
     return {"id":str(doc["id"]),"title":doc["title"],"filename":doc["filename"],"version":doc["current_version"],"status":doc["status"],"mime_type":doc["mime_type"],"file_url":"/api/documents/"+did+"/file","pages":pages}
+
+@app.get("/api/documents/{did}/render")
+def render_document(did:str,db:Session=Depends(get_db),u=Depends(user_from_token)):
+    """Render Office SOP files to PDF so View SOP preserves their original layout."""
+    doc=db.execute(text("select filename,stored_path,mime_type from sop_documents where id=:id"),{"id":did}).mappings().first()
+    if not doc: raise HTTPException(404,"Document not found")
+    path=Path(doc["stored_path"]).resolve()
+    root=Path(settings.storage_dir).resolve()
+    if root not in path.parents or not path.is_file(): raise HTTPException(404,"Stored document file not found")
+    ext=path.suffix.lower()
+    if ext==".pdf":
+        return FileResponse(path,media_type="application/pdf",filename=path.name,content_disposition_type="inline")
+    if ext not in {".pptx",".docx",".xlsx"}:
+        raise HTTPException(415,"Visual rendering is supported for PDF, PPTX, DOCX and XLSX files.")
+    preview_dir=path.parent/".previews"
+    preview_dir.mkdir(exist_ok=True)
+    output=preview_dir/(path.stem+".pdf")
+    try:
+        if not output.is_file() or output.stat().st_mtime < path.stat().st_mtime:
+            profile="file:///tmp/wvn_lo_"+uuid.uuid4().hex
+            result=subprocess.run(
+                ["soffice","-env:UserInstallation="+profile,"--headless","--convert-to","pdf","--outdir",str(preview_dir),str(path)],
+                capture_output=True,text=True,timeout=120,check=False
+            )
+            if result.returncode!=0 or not output.is_file() or output.stat().st_mtime < path.stat().st_mtime:
+                detail=(result.stderr or result.stdout or "LibreOffice conversion failed").strip()
+                raise RuntimeError(detail[:1200])
+        return FileResponse(output,media_type="application/pdf",filename=path.stem+".pdf",content_disposition_type="inline")
+    except subprocess.TimeoutExpired:
+        raise HTTPException(504,"Document rendering timed out. Please try again.")
+    except Exception as e:
+        raise HTTPException(422,"Cannot render original document layout: "+str(e))
 
 @app.post("/api/documents/{did}/analyze")
 async def analyze_document(did:str,db:Session=Depends(get_db),u=Depends(user_from_token)):
