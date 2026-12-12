@@ -46,3 +46,13 @@ is created. Human approval is required before chatbot retrieval. The current
 retrieval uses PostgreSQL full-text search; pgvector extension is enabled for
 the next embedding integration. Restrict access, use HTTPS, back up database
 and storage, and add malware scanning/OCR before broad production rollout.
+
+## SOP preview and Columbus analysis
+- Use **View SOP** in the repository to preview a PDF in-browser or read extracted page/sheet/slide text for DOCX, XLSX, PPTX and TXT.
+- Run **Extract text** first to index document sections and create a pending-review knowledge record.
+- Run **Analyze SOP** to send extracted SOP content to Columbus. Columbus must return JSON with `summary`, `problem`, `symptoms`, `prerequisites`, `procedures`, `resolution`, `risks` and `missing_information`.
+- The result is saved to `knowledge_records.extracted_json` and remains pending human review. It is displayed in Knowledge Database and is not automatically approved.
+- Scanned PDFs need OCR before they can be analyzed; OCR is not included in this version.
+
+## Dashboard diagnostics
+The dashboard now returns an explicit HTTP 503 detail when its PostgreSQL aggregate query fails, including a reminder to apply `database/init.sql`. Check backend logs for the PostgreSQL detail. Existing Docker volumes do not rerun `/docker-entrypoint-initdb.d` scripts automatically.
