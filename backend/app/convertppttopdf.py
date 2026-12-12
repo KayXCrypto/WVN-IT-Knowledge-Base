@@ -46,7 +46,6 @@ def ppt_to_pdf(input_ppt_path: str, output_pdf_folder: str | None = None) -> str
         pythoncom.CoInitialize()
         initialized_com = True
         powerpoint = win32com.client.DispatchEx("PowerPoint.Application")
-        powerpoint.Visible = 0
         powerpoint.DisplayAlerts = 0
         presentation = powerpoint.Presentations.Open(
             str(source), True, False, False
