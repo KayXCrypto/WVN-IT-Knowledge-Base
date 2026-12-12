@@ -24,3 +24,12 @@ is created. Human approval is required before chatbot retrieval. The current
 retrieval uses PostgreSQL full-text search; pgvector extension is enabled for
 the next embedding integration. Restrict access, use HTTPS, back up database
 and storage, and add malware scanning/OCR before broad production rollout.
+
+## SOP browser preview
+
+- PDF files open directly in the browser.
+- PPTX files are converted to PDF by Aspose.Slides for Python in the FastAPI process; no Microsoft PowerPoint, LibreOffice, ONLYOFFICE or Docker service is required.
+- Install dependencies from `backend/requirements.txt` in the backend Python environment.
+- Converted PDFs are cached in each document's `.previews` folder and regenerated when the source PPTX is newer.
+- The current preview endpoint supports PDF and PPTX. DOCX/XLSX can still be text-extracted for knowledge processing, but are not rendered to PDF by this change.
+- Aspose.Slides is a commercial library. Review its licensing/trial restrictions before production use.
