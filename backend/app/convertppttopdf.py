@@ -49,7 +49,7 @@ def ppt_to_pdf(input_ppt_path: str, output_pdf_folder: str | None = None) -> str
         powerpoint.Visible = 0
         powerpoint.DisplayAlerts = 0
         presentation = powerpoint.Presentations.Open(
-            str(source), ReadOnly=True, Untitled=False, WithWindow=False
+            str(source), True, False, False
         )
         # 32 is PowerPoint's ppSaveAsPDF format value, matching the supplied script.
         presentation.SaveAs(str(temporary_pdf), 32)
