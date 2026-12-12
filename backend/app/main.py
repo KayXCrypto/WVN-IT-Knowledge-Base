@@ -11,6 +11,7 @@ from .db import get_db
 from .auth import verify_user,token_for,user_from_token
 from .parser import extract,chunks
 from .columbus import ask,ColumbusError
+from .convertppttopdf import ppt_to_pdf
 app=FastAPI(title="WVN IT Knowledge Base")
 app.add_middleware(CORSMiddleware,allow_origins=[x.strip() for x in settings.cors_origins.split(",")],allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
 Path(settings.storage_dir).mkdir(parents=True,exist_ok=True)
@@ -84,7 +85,7 @@ def documents(db:Session=Depends(get_db),u=Depends(user_from_token)):
 @app.post("/api/documents/upload")
 async def upload(file:UploadFile=File(...),title:str=Form(...),department_id:int=Form(...),knowledge_type_id:int=Form(...),document_code:str=Form(""),description:str=Form(""),db:Session=Depends(get_db),u=Depends(user_from_token)):
     ext=Path(file.filename or "").suffix.lower()
-    if ext not in {".pdf",".docx",".xlsx",".pptx",".txt"}: raise HTTPException(400,"Supported: PDF, DOCX, XLSX, PPTX, TXT")
+    if ext not in {".pdf",".docx",".xlsx",".ppt",".pptx",".txt"}: raise HTTPException(400,"Supported: PDF, DOCX, XLSX, PPT, PPTX, TXT")
     data=await file.read()
     if len(data)>settings.max_upload_mb*1024*1024: raise HTTPException(413,"File exceeds upload limit")
     did=uuid.uuid4(); name=Path(file.filename).name.replace("/","_").replace("\\\\","_")
@@ -116,7 +117,7 @@ def document_preview(did:str,db:Session=Depends(get_db),u=Depends(user_from_toke
 
 @app.get("/api/documents/{did}/render")
 def render_document(did:str,db:Session=Depends(get_db),u=Depends(user_from_token)):
-    """Return a PDF preview. PPTX files are converted in-process with Aspose.Slides."""
+    """Return a browser-viewable PDF, converting PowerPoint through desktop PowerPoint COM."""
     doc=db.execute(text("select filename,stored_path,mime_type from sop_documents where id=:id"),{"id":did}).mappings().first()
     if not doc: raise HTTPException(404,"Document not found")
     path=Path(doc["stored_path"]).resolve()
@@ -129,31 +130,27 @@ def render_document(did:str,db:Session=Depends(get_db),u=Depends(user_from_token
     ext=path.suffix.lower()
     if ext==".pdf":
         return FileResponse(path,media_type="application/pdf",filename=path.name,content_disposition_type="inline")
-    if ext!=".pptx":
-        raise HTTPException(415,"PDF and PPTX preview are supported. DOCX/XLSX rendering is not configured.")
+    if ext not in {".ppt",".pptx"}:
+        raise HTTPException(415,"PDF, PPT and PPTX preview are supported. DOCX/XLSX rendering is not configured.")
     preview_dir=path.parent/".previews"
     preview_dir.mkdir(parents=True,exist_ok=True)
     output=preview_dir/(path.stem+".pdf")
     if not output.is_file() or output.stat().st_mtime < path.stat().st_mtime:
-        temporary=preview_dir/(path.stem+"."+uuid.uuid4().hex+".tmp.pdf")
         try:
-            try:
-                import aspose.slides as slides
-            except ImportError:
-                raise HTTPException(503,"PPTX preview dependency is missing. Install backend requirements.")
-            with slides.Presentation(str(path)) as presentation:
-                presentation.save(str(temporary),slides.export.SaveFormat.PDF)
-            if not temporary.is_file() or temporary.stat().st_size==0:
-                raise RuntimeError("Aspose.Slides returned an empty PDF.")
-            temporary.replace(output)
-        except HTTPException:
-            raise
-        except Exception as e:
-            raise HTTPException(422,"Cannot convert PPTX to PDF: "+str(e)[:500])
-        finally:
-            if temporary.exists():
-                temporary.unlink()
-    return FileResponse(output,media_type="application/pdf",filename=path.stem+".pdf",content_disposition_type="inline")
+            converted_path=ppt_to_pdf(str(path),str(preview_dir))
+            output=Path(converted_path).resolve()
+            output.relative_to(preview_dir.resolve())
+            if not output.is_file() or output.stat().st_size==0:
+                raise RuntimeError("Converter returned an empty or missing PDF.")
+        except ValueError as e:
+            raise HTTPException(422,"Cannot convert PowerPoint: "+str(e))
+        except FileNotFoundError as e:
+            raise HTTPException(404,str(e))
+        except RuntimeError as e:
+            detail=str(e)
+            status=503 if "pywin32" in detail or "PowerPoint" in detail and "installed" in detail else 422
+            raise HTTPException(status,"Cannot convert PowerPoint to PDF: "+detail[:500])
+    return FileResponse(output,media_type="application/pdf",filename=output.name,content_disposition_type="inline")
 
 @app.post("/api/documents/{did}/analyze")
 async def analyze_document(did:str,db:Session=Depends(get_db),u=Depends(user_from_token)):
